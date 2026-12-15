@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The First Christmas</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1433;color:#fbf5e6;font-family:'Cormorant Garamond',Georgia,serif}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+p{white-space:pre-line}
+.end h1{font-size:clamp(1.6rem,6vw,2.6rem)}
+.end p{font-size:clamp(.95rem,2.2vh,1.3rem);line-height:1.35}
+.end{top:3%!important}
+.text{position:fixed;left:0;right:0;top:6%;padding:env(safe-area-inset-top,0px) 24px 0;text-align:center;text-shadow:0 2px 10px #000;transition:opacity .7s}
+h1{font-size:clamp(2rem,8vw,3.6rem);margin:0 0 .2em;color:#ffd98a}
+p{font-size:1.3rem;line-height:1.5;max-width:28em;margin:0 auto}
+button{position:fixed;bottom:calc(20px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:#8e2433;color:#fbf5e6;border:0;border-radius:40px;padding:12px 30px;font:700 1.15rem 'Cormorant Garamond',Georgia,serif;cursor:pointer}
+button:focus-visible{outline:3px solid #ffd98a;outline-offset:3px}
+#gift{position:fixed;inset:0;z-index:5;background:radial-gradient(circle,#2a3a70,#070d26);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;transition:opacity .8s .7s}
+#gift button{position:static;transform:none;background:none;padding:0;border-radius:8px}
+#gift .box{position:relative;display:block;width:200px;height:190px;animation:wiggle 2.4s infinite}
+.box i{position:absolute;display:block;background:linear-gradient(90deg,transparent 42%,#ffd25e 42% 58%,transparent 58%),#a82a3b;transition:transform .8s,opacity .8s}
+.box .base{left:12px;top:80px;width:176px;height:110px}
+.box .lid{left:0;top:48px;width:200px;height:36px;box-shadow:0 4px 8px #0006}
+.box .bow{left:55px;top:12px;width:90px;height:36px;background:none}
+.bow:before,.bow:after{content:"";position:absolute;top:4px;width:30px;height:20px;border:8px solid #ffd25e;border-radius:50%}
+.bow:before{left:0;transform:rotate(25deg)}.bow:after{right:0;transform:rotate(-25deg)}
+#gift span{font-size:1.5rem;color:#ffd98a;text-align:center;padding:0 24px}
+#gift.open{opacity:0;pointer-events:none}
+.open .box{animation:none}.open .lid,.open .bow{transform:translateY(-140px) rotate(-18deg);opacity:0}
+@keyframes wiggle{0%,70%,100%{transform:rotate(0)}76%{transform:rotate(-5deg)}84%{transform:rotate(5deg)}92%{transform:rotate(-3deg)}}
+@media (prefers-reduced-motion:reduce){#gift .box{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Animated Nativity story"></canvas>
+<div class="text" id="text" aria-live="polite"><h1 id="title"></h1><p id="line"></p></div>
+<button id="play" hidden>Watch again</button>
+<div id="gift"><button id="open" aria-label="Open your gift"><span class="box"><i class="base"></i><i class="lid"></i><i class="bow"></i></span></button><span>A Christmas gift for you.<br>Tap to open it.</span></div>
+<script>
+// ===== EDIT YOUR GREETING HERE =====
+const GREETING = `“For to us a child is born, to us a son is given, and the government will be on his shoulders. And he will be called Wonderful Counselor, Mighty God, Everlasting Father, Prince of Peace.”
+Isaiah 9:6
+
+May You Celebrate and enjoy the Season of God’s Love.
+
+Greetings From Maries ❤️`;
+// ===================================
+const LEN = 8; // seconds per scene
+const scenes = [
+  ["The journey", "Mary and Joseph travelled from Nazareth to Bethlehem to be counted."],
+  ["No room", "The inn was full, so they found shelter in a stable."],
+  ["Jesus is born", "Mary wrapped her baby in cloths and laid him in a manger."],
+  ["Good news", "An angel told shepherds in the fields: a Saviour is born."],
+  ["The star", "Wise men followed its light, bringing gold, frankincense and myrrh."],
+  ["Merry Christmas!", GREETING]
+];
+const $ = id => document.getElementById(id);
+const cv = $('c'), g = cv.getContext('2d');
+let W, H, start = null, shown = -1, audio;
+function size(){const d=devicePixelRatio||1;W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',size); size();
+const stars = Array.from({length:110},()=>[Math.random(),Math.random()*.7,Math.random()*1.6+.3]);
+const dot=(x,y,r,c)=>{g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
+const poly=(c,...p)=>{g.fillStyle=c;g.beginPath();p.forEach(q=>g.lineTo(...q));g.fill()};
+const box=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h)};
+
+// all drawings use a 400-wide stage, ground at y = 0
+function person(x,robe,s=1,wise){
+  poly(robe,[x-18*s,0],[x-8*s,-48*s],[x+8*s,-48*s],[x+18*s,0]);
+  dot(x,-57*s,10*s,'#d9a27c');
+  if(wise){ // head cloth, long grey beard and a gift, at the same scale as the body
+    poly('#d8c8a8',[x-13*s,-46*s],[x-11*s,-64*s],[x,-71*s],[x+11*s,-64*s],[x+13*s,-46*s],[x+8*s,-60*s],[x-8*s,-60*s]);
+    poly('#d9d9d9',[x-8*s,-54*s],[x+8*s,-54*s],[x,-32*s]);
+    box(x+9*s,-30*s,13*s,11*s,'#d9a93a');box(x+12*s,-34*s,7*s,4*s,'#a87c22');
+  }
+}
+function donkey(x,bob){
+  box(x-30,-42+bob,52,22,'#8a7f78');box(x+14,-60+bob,14,24,'#8a7f78');box(x+22,-60+bob,18,12,'#8a7f78');
+  box(x+16,-74+bob,4,15,'#8a7f78');[-28,-14,6,17].forEach(d=>box(x+d,-22+bob,5,22-bob,'#6d635d'));
+}
+function stable(){
+  box(90,-130,10,130,'#6b4528');box(300,-130,10,130,'#6b4528');
+  poly('#8a5a32',[65,-122],[200,-200],[335,-122],[325,-112],[200,-180],[75,-112]);
+}
+function manger(){
+  const glow=g.createRadialGradient(200,-35,5,200,-35,90);glow.addColorStop(0,'#ffe29acc');glow.addColorStop(1,'#ffe29a00');
+  dot(200,-35,90,glow);
+  poly('#7a4d29',[172,-30],[228,-30],[215,-8],[185,-8]);box(180,-10,5,10,'#7a4d29');box(215,-10,5,10,'#7a4d29');
+  g.fillStyle='#fff';g.beginPath();g.ellipse(200,-34,20,8,0,0,7);g.fill();dot(187,-37,7,'#e7b48d');
+}
+function star(x,y,r){
+  g.shadowBlur=35;g.shadowColor='#ffe9a8';
+  poly('#fff3c4',...Array.from({length:8},(_,i)=>{const a=i*Math.PI/4,d=i%2?r*.28:(i===4?r*2:r);return[x+Math.sin(a)*d,y-Math.cos(a)*d]}));
+  g.shadowBlur=0;
+}
+function angel(x,y){
+  dot(x,y-10,48,'#ffe9a833');
+  poly('#ffffffcc',[x,y],[x-50,y-30],[x-35,y+12]);poly('#ffffffcc',[x,y],[x+50,y-30],[x+35,y+12]);
+  poly('#fff',[x-18,y+45],[x,y-8],[x+18,y+45]);dot(x,y-17,10,'#e7b48d');
+  g.strokeStyle='#ffd25e';g.lineWidth=3;g.beginPath();g.ellipse(x,y-33,11,4,0,0,7);g.stroke();
+}
+function inn(){
+  box(230,-150,140,150,'#4a3b55');box(220,-162,160,14,'#2f2740');
+  box(252,-128,26,30,'#ffcc6e');box(318,-128,26,30,'#ffcc6e');box(282,-70,38,70,'#2a1c14');
+}
+const family=()=>{stable();person(150,'#3565b5',.9);person(255,'#7a5236');manger()};
+const art=[
+  p=>{const x=40+p*220,b=Math.sin(p*60)*2;donkey(x,b);person(x-6,'#3565b5',.7);person(x+65,'#7a5236')},
+  p=>{inn();const x=60+p*90;donkey(x,0);person(x+60,'#3565b5',.9);person(x+100,'#7a5236')},
+  ()=>{star(200,-260,22);family()},
+  p=>{angel(200,-220+Math.sin(p*20)*5);[70,135,300].forEach((x,i)=>person(x,['#6e5a3c','#4f6b45','#87623f'][i]));
+    [200,235,345].forEach(x=>{dot(x,-16,15,'#eee8dc');dot(x+14,-22,8,'#3b332e');box(x-8,-6,3,6,'#3b332e');box(x+5,-6,3,6,'#3b332e')})},
+  p=>{star(320,-270,24);['#7b2d8e','#1f7a6d','#a8323a'].forEach((c,i)=>person(20+p*150+i*65,c,1,true))},
+  ()=>{star(200,-265,26);family();person(45,'#7b2d8e',.9,true);person(355,'#1f7a6d',.9,true)}
+];
+function draw(now){
+  const t=start===null?0:(now-start)/1000;
+  const i=start===null?2:Math.min(scenes.length-1,Math.floor(t/LEN));
+  const p=Math.min(1,(t-i*LEN)/LEN);
+  const sky=g.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#070d26');sky.addColorStop(1,'#35467e');
+  box(0,0,W,H,sky);
+  stars.forEach(([x,y,r],n)=>dot(x*W,y*H,r*(.8+.3*Math.sin(now/600+n)),'#fffbe8'));
+  const ground=H*.83, s=Math.min(W/400,H*(i===5?.34:.55)/300);
+  g.fillStyle='#8c7248';g.beginPath();g.ellipse(W/2,H*1.08,W,H*.26,0,0,7);g.fill();
+  g.save();g.translate(W/2-200*s,ground+10);g.scale(s,s);art[i](p);g.restore();
+  if(start!==null){
+    if(i!==shown){shown=i;$('text').style.opacity=0;
+      setTimeout(()=>{$('title').textContent=scenes[shown][0];$('line').textContent=scenes[shown][1];$('text').classList.toggle('end',shown===5);$('text').style.opacity=1},400)}
+    if(t>scenes.length*LEN){$('play').hidden=false;$('play').textContent='Watch again'}
+  }
+  requestAnimationFrame(draw);
+}
+function music(){ // "Silent Night", made in the browser: [frequency, beats]
+  try{
+    if(audio)audio.close();
+    audio=new AudioContext();
+    const G=392,A=440,E=330,B=494,C=523,D=587,F=349,e=659,f=698;
+    const a=[[G,1.5],[A,.5],[G,1],[E,3]], x=[[A,2],[A,1],[C,1.5],[B,.5],[A,1],...a];
+    const tune=[...a,...a,[D,2],[D,1],[B,3],[C,2],[C,1],[G,3],...x,...x,
+      [D,2],[D,1],[f,1.5],[D,.5],[B,1],[C,3],[e,3],[C,1],[G,1],[E,1],[G,1.5],[F,.5],[D,1],[C,4]];
+    let at=audio.currentTime;
+    tune.forEach(([n,beats])=>{
+      const o=audio.createOscillator(),v=audio.createGain(),len=beats*.6;
+      o.frequency.value=n;
+      v.gain.setValueAtTime(0,at);v.gain.linearRampToValueAtTime(.15,at+.05);v.gain.exponentialRampToValueAtTime(.001,at+len);
+      o.connect(v).connect(audio.destination);o.start(at);o.stop(at+len);at+=len;
+    });
+  }catch(err){}
+}
+$('title').textContent="The First Christmas";
+$('line').textContent="The story of the night Jesus was born.";
+$('play').onclick=()=>{start=performance.now();shown=-1;$('play').hidden=true;music()};
+$('open').onclick=()=>{
+  $('open').disabled=true;$('gift').classList.add('open');music();
+  setTimeout(()=>{$('gift').hidden=true;start=performance.now();shown=-1},1500);
+};
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
